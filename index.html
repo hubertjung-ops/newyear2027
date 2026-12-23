@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>newyear2027</title>
+<title>Sylwester 2027 — 3D Offline</title>
 
 <style>
 :root {
@@ -317,13 +317,14 @@ h1 {
     }
 
     // ==================================
-    // 4. BAŁWANEK 3D (PRZEWRACANIE PO 5 KLIKNIĘCIACH)
+    // 4. BAŁWANEK 3D (CZARNY -> PRZEWRÓCENIE -> BIAŁY PO POWROCIE)
     // ==================================
     const snowman = {
         x: 3.4,
         z: 1.5,
         clicks: 0,
         fallen: false,
+        snowTheme: 'black', // 'black' na starcie, 'white' po powrocie z przewrócenia
         fallAngle: 0,
         targetFall: 0,
         wobble: 0,
@@ -332,19 +333,53 @@ h1 {
         hitCircles: []
     };
 
+    const snowmanThemes = {
+        black: {
+            belly: '#1b2029',
+            chest: '#242b36',
+            head: '#2d3644',
+            shade: 'rgba(5, 8, 14, 0.35)',
+            scarf: '#ff4d6d',
+            detail: '#dce7f7',
+            nose: '#ff8c24',
+            hat: '#0f131a'
+        },
+        white: {
+            belly: '#f0f6ff',
+            chest: '#f4f8ff',
+            head: '#f7fbff',
+            shade: 'rgba(140, 175, 220, 0.25)',
+            scarf: '#e63946',
+            detail: '#1b263b',
+            nose: '#ff7b00',
+            hat: '#1d222b'
+        }
+    };
+
     const snowmanParts = [
-        { lx: 0, ly: 0.58, lz: 0, r: 0.62, color: '#f0f6ff', kind: 'snowball' },
-        { lx: 0, ly: 1.48, lz: 0, r: 0.46, color: '#f4f8ff', kind: 'snowball' },
-        { lx: 0, ly: 2.18, lz: 0, r: 0.34, color: '#f7fbff', kind: 'snowball' },
-        { lx: 0, ly: 1.85, lz: 0, r: 0.36, color: '#e63946', kind: 'scarf' },
-        { lx: 0, ly: 1.58, lz: 0.43, r: 0.06, color: '#1b263b', kind: 'detail' },
-        { lx: 0, ly: 1.38, lz: 0.46, r: 0.06, color: '#1b263b', kind: 'detail' },
-        { lx: -0.12, ly: 2.26, lz: 0.31, r: 0.045, color: '#0d1b2a', kind: 'detail' },
-        { lx: 0.12, ly: 2.26, lz: 0.31, r: 0.045, color: '#0d1b2a', kind: 'detail' },
-        { lx: 0, ly: 2.18, lz: 0.4, r: 0.06, color: '#ff7b00', kind: 'nose' },
-        { lx: 0, ly: 2.48, lz: 0, r: 0.36, color: '#1d222b', kind: 'brim' },
-        { lx: 0, ly: 2.75, lz: 0, r: 0.23, color: '#1d222b', kind: 'hat' }
+        { lx: 0, ly: 0.58, lz: 0, r: 0.62, kind: 'snowball', role: 'belly' },
+        { lx: 0, ly: 1.48, lz: 0, r: 0.46, kind: 'snowball', role: 'chest' },
+        { lx: 0, ly: 2.18, lz: 0, r: 0.34, kind: 'snowball', role: 'head' },
+        { lx: 0, ly: 1.85, lz: 0, r: 0.36, kind: 'scarf', role: 'scarf' },
+        { lx: 0, ly: 1.58, lz: 0.43, r: 0.06, kind: 'detail', role: 'detail' },
+        { lx: 0, ly: 1.38, lz: 0.46, r: 0.06, kind: 'detail', role: 'detail' },
+        { lx: -0.12, ly: 2.26, lz: 0.31, r: 0.045, kind: 'detail', role: 'detail' },
+        { lx: 0.12, ly: 2.26, lz: 0.31, r: 0.045, kind: 'detail', role: 'detail' },
+        { lx: 0, ly: 2.18, lz: 0.4, r: 0.06, kind: 'nose', role: 'nose' },
+        { lx: 0, ly: 2.48, lz: 0, r: 0.36, kind: 'brim', role: 'hat' },
+        { lx: 0, ly: 2.75, lz: 0, r: 0.23, kind: 'hat', role: 'hat' }
     ];
+
+    function getSnowmanPartColor(part) {
+        const theme = snowmanThemes[snowman.snowTheme] || snowmanThemes.black;
+        if (part.role === 'belly') return theme.belly;
+        if (part.role === 'chest') return theme.chest;
+        if (part.role === 'head') return theme.head;
+        if (part.role === 'scarf') return theme.scarf;
+        if (part.role === 'nose') return theme.nose;
+        if (part.role === 'hat') return theme.hat;
+        return theme.detail;
+    }
 
     function getSnowmanWorldPos(part) {
         const tilt = snowman.fallAngle + snowman.wobble;
@@ -356,7 +391,7 @@ h1 {
         return { x: wx, y: wy, z: wz };
     }
 
-    function spawnSnowBurst(wx, wy, wz) {
+    function spawnSnowBurst(wx, wy, wz, color = '#eef6ff') {
         const count = 38;
         const particles = [];
         for (let i = 0; i < count; i++) {
@@ -371,7 +406,7 @@ h1 {
                 vz: Math.sin(a) * spd
             });
         }
-        fireworks.push({ color: '#eef6ff', particles, life: 1.1, maxLife: 1.1 });
+        fireworks.push({ color, particles, life: 1.1, maxLife: 1.1 });
     }
 
     function isHitSnowman(sx, sy) {
@@ -389,9 +424,9 @@ h1 {
                 snowman.fallen = true;
                 snowman.targetFall = Math.PI * 0.46;
                 snowman.clicks = 0;
-                snowman.badgeText = 'Bum! Kliknij 5× w kulę';
+                snowman.badgeText = 'Bum! Kliknij 5× żeby wrócił';
                 snowman.badgeTimer = 1.8;
-                spawnSnowBurst(snowman.x + 1.2, 0.7, snowman.z);
+                spawnSnowBurst(snowman.x + 1.2, 0.7, snowman.z, '#9fb3c8');
             }
         } else {
             snowman.badgeText = `${snowman.clicks}/5`;
@@ -399,10 +434,11 @@ h1 {
             if (snowman.clicks >= 5) {
                 snowman.fallen = false;
                 snowman.targetFall = 0;
+                snowman.snowTheme = 'white';
                 snowman.clicks = 0;
-                snowman.badgeText = 'Hop! Znowu stoję!';
-                snowman.badgeTimer = 1.5;
-                spawnSnowBurst(snowman.x, 1.4, snowman.z);
+                snowman.badgeText = 'Hop! Już biały!';
+                snowman.badgeTimer = 1.6;
+                spawnSnowBurst(snowman.x, 1.4, snowman.z, '#ffffff');
             }
         }
     }
@@ -791,6 +827,8 @@ h1 {
 
         renderQueue.sort((a, b) => b.depth - a.depth);
 
+        const activeTheme = snowmanThemes[snowman.snowTheme] || snowmanThemes.black;
+
         for (const obj of renderQueue) {
             if (obj.kind === 'gift') {
                 drawGiftFace(obj.face);
@@ -803,18 +841,19 @@ h1 {
             } else if (obj.kind === 'snowman') {
                 const { part, p } = obj;
                 const rad = Math.max(1.2, part.r * p.scale);
+                const color = getSnowmanPartColor(part);
                 if (part.kind === 'brim' || part.kind === 'scarf') {
-                    ctx.fillStyle = part.color;
+                    ctx.fillStyle = color;
                     ctx.beginPath();
                     ctx.ellipse(p.x, p.y, rad, rad * 0.35, snowman.fallAngle * 0.6, 0, Math.PI * 2);
                     ctx.fill();
                 } else {
-                    ctx.fillStyle = part.color;
+                    ctx.fillStyle = color;
                     ctx.beginPath();
                     ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
                     ctx.fill();
                     if (part.kind === 'snowball') {
-                        ctx.fillStyle = 'rgba(140, 175, 220, 0.25)';
+                        ctx.fillStyle = activeTheme.shade;
                         ctx.beginPath();
                         ctx.arc(p.x + rad * 0.18, p.y + rad * 0.2, rad * 0.72, 0, Math.PI * 2);
                         ctx.fill();
