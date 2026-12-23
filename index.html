@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sylwester 2027 — 3D Offline</title>
+
+<style>
+:root {
+    --bg: #020713;
+    --gold: #ffda75;
+    --muted: #b6c8dd;
+}
+
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 15%, #0c1d3d 0%, var(--bg) 68%);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: #fff;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+    overscroll-behavior: none;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+}
+
+#ui {
+    position: fixed;
+    top: calc(14px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92vw, 480px);
+    text-align: center;
+    pointer-events: none;
+    z-index: 5;
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: rgba(5, 13, 30, 0.58);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 218, 117, 0.18);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+}
+
+h1 {
+    font-size: clamp(16px, 3vw, 26px);
+    margin: 0 0 6px;
+    color: var(--gold);
+    text-shadow: 0 0 16px rgba(255, 153, 0, 0.6);
+    letter-spacing: 2px;
+    font-weight: 800;
+}
+
+.clock-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+    gap: 4px;
+    align-items: baseline;
+}
+
+.unit-val {
+    font-size: clamp(16px, 2.8vw, 24px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 12px rgba(0, 170, 255, 0.6);
+}
+
+.unit-label {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-top: 1px;
+}
+
+#message {
+    font-size: clamp(12px, 1.7vw, 14px);
+    color: #ffe89e;
+    margin-top: 7px;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="scene"></canvas>
+
+<div id="ui">
+    <h1>HAPPY NEW YEAR 2027</h1>
+    <div class="clock-grid" id="countdown" aria-live="polite">
+        <div><div class="unit-val" id="days">--</div><div class="unit-label">DNI</div></div>
+        <div><div class="unit-val" id="hours">--</div><div class="unit-label">GODZINY</div></div>
+        <div><div class="unit-val" id="minutes">--</div><div class="unit-label">MINUTY</div></div>
+        <div><div class="unit-val" id="seconds">--</div><div class="unit-label">SEKUNDY</div></div>
+    </div>
+    <div id="message">🎆 Odliczamy do Nowego Roku! 🎆</div>
+</div>
+
+<script>
+(() => {
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const vv = window.visualViewport;
+        width = vv ? vv.width : window.innerWidth;
+        height = vv ? vv.height : window.innerHeight;
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+    }
+    resize();
+
+    // ==================================
+    // 1. KAMERA 3D I PROJEKCJA
+    // ==================================
+    let yaw = 0.55;
+    let pitch = -0.05;
+    let distance = 15.5;
+    const targetY = 3.0;
+
+    function project(x, y, z) {
+        const cy = Math.cos(yaw);
+        const sy = Math.sin(yaw);
+        const cp = Math.cos(pitch);
+        const sp = Math.sin(pitch);
+
+        let rx = x * cy - z * sy;
+        let rz = x * sy + z * cy;
+        let ry = y - targetY;
+
+        const py = ry * cp - rz * sp;
+        const pz = ry * sp + rz * cp + distance;
+
+        if (pz <= 0.2) return null;
+
+        const fov = Math.min(width, height) * 0.95;
+        const scale = fov / pz;
+
+        return {
+            x: width * 0.5 + rx * scale,
+            y: height * 0.54 - py * scale,
+            scale,
+            depth: pz
+        };
+    }
+
+    function screenToWorldBurst(sx, sy) {
+        const cy = Math.cos(yaw);
+        const syaw = Math.sin(yaw);
+        const fov = Math.min(width, height) * 0.95;
+        const zDepth = distance + 2;
+
+        const rx = ((sx - width * 0.5) * zDepth) / fov;
+        const ry = ((height * 0.54 - sy) * zDepth) / fov;
+
+        return {
+            x: rx * cy,
+            y: Math.max(3.4, Math.min(11.5, ry + targetY)),
+            z: -rx * syaw
+        };
+    }
+
+    // ==================================
+    // 2. GWIAZDY I ŚNIEG 3D
+    // ==================================
+    const stars = Array.from({ length: 180 }, () => ({
+        x: Math.random(),
+        y: Math.random() * 0.72,
+        r: 0.6 + Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2
+    }));
+
+    const snowflakes = Array.from({ length: 240 }, () => ({
+        x: (Math.random() - 0.5) * 26,
+        y: Math.random() * 14,
+        z: (Math.random() - 0.5) * 26,
+        r: 0.04 + Math.random() * 0.055,
+        speed: 0.7 + Math.random() * 1.1,
+        driftPhase: Math.random() * Math.PI * 2,
+        driftAmp: 0.35 + Math.random() * 0.45
+    }));
+
+    // ==================================
+    // 3. ELEMENTY CHOINKI I PREZENTY 3D
+    // ==================================
+    const treeItems = [];
+
+    for (let i = 0; i < 6; i++) {
+        treeItems.push({ type: 'trunk', x: 0, y: 0.1 + i * 0.2, z: 0, r: 0.34, color: '#5c3118' });
+    }
+
+    const tiers = 6;
+    for (let i = 0; i < tiers; i++) {
+        const tierY = 1.15 + i * 0.76;
+        const maxR = 2.35 - i * 0.33;
+        const rings = 4;
+        for (let rIdx = 0; rIdx < rings; rIdx++) {
+            const t = rIdx / (rings - 1);
+            const y = tierY + t * 0.85;
+            const radius = maxR * (1 - t * 0.68);
+            const count = Math.max(6, Math.round(radius * 11));
+            for (let j = 0; j < count; j++) {
+                const a = (j / count) * Math.PI * 2 + rIdx * 0.35 + i * 0.5;
+                const shade = 20 + Math.floor((1 - t) * 28 + Math.random() * 14);
+                treeItems.push({
+                    type: 'needle',
+                    x: Math.cos(a) * radius,
+                    y,
+                    z: Math.sin(a) * radius,
+                    r: 0.34 - i * 0.025,
+                    color: `rgb(10, ${85 + shade}, ${40 + Math.floor(shade * 0.4)})`
+                });
+            }
+        }
+    }
+
+    const ballColors = ['#ff2e4c', '#ffd166', '#3a86ff', '#f72585'];
+    for (let i = 0; i < 48; i++) {
+        const t = i / 47;
+        const y = 1.25 + t * 4.55;
+        const radius = Math.max(0.25, 2.32 - t * 1.98);
+        const angle = i * 2.39996;
+        treeItems.push({
+            type: 'ball',
+            x: Math.cos(angle) * radius,
+            y,
+            z: Math.sin(angle) * radius,
+            r: 0.14,
+            color: ballColors[i % ballColors.length]
+        });
+    }
+
+    const lampColors = ['#ff3b30', '#ffe66d', '#4cc9f0', '#ff70a6'];
+    for (let i = 0; i < 110; i++) {
+        const t = i / 109;
+        const y = 1.2 + t * 4.85;
+        const radius = Math.max(0.14, 2.42 - t * 2.1);
+        const angle = i * 0.62;
+        treeItems.push({
+            type: 'lamp',
+            x: Math.cos(angle) * radius,
+            y,
+            z: Math.sin(angle) * radius,
+            r: 0.065,
+            color: lampColors[i % lampColors.length],
+            phase: i * 0.45
+        });
+    }
+
+    const giftBoxes = [
+        { x: 1.35, z: 0.95, w: 0.95, h: 0.68, d: 0.85, rot: 0.35, body: '#e63946', side: '#b82532', top: '#f25c66', ribbon: '#ffd166' },
+        { x: -1.25, z: 1.05, w: 0.82, h: 0.82, d: 0.82, rot: -0.45, body: '#3a86ff', side: '#2661c2', top: '#64a2ff', ribbon: '#ffffff' },
+        { x: -0.25, z: 1.65, w: 1.05, h: 0.56, d: 0.72, rot: 0.12, body: '#ffbe0b', side: '#d49a00', top: '#ffd859', ribbon: '#e63946' },
+        { x: 0.85, z: -1.25, w: 0.92, h: 0.74, d: 0.92, rot: 0.7, body: '#8338ec', side: '#5c21b0', top: '#a266f7', ribbon: '#ffd166' },
+        { x: -1.4, z: -0.75, w: 0.78, h: 0.62, d: 0.95, rot: -0.2, body: '#06d6a0', side: '#04a379', top: '#47e8be', ribbon: '#ff006e' },
+        { x: 1.75, z: -0.25, w: 0.66, h: 0.58, d: 0.66, rot: 0.5, body: '#f72585', side: '#bf1764', top: '#ff5ca6', ribbon: '#ffd166' }
+    ];
+
+    function buildGiftFaces(gift, angleOffset) {
+        const angle = gift.rot + angleOffset;
+        const ca = Math.cos(angle);
+        const sa = Math.sin(angle);
+        const hw = gift.w * 0.5;
+        const hd = gift.d * 0.5;
+
+        const corners = [
+            [-hw, 0, -hd], [hw, 0, -hd], [hw, 0, hd], [-hw, 0, hd],
+            [-hw, gift.h, -hd], [hw, gift.h, -hd], [hw, gift.h, hd], [-hw, gift.h, hd]
+        ].map(([lx, ly, lz]) => {
+            const rx = lx * ca - lz * sa + gift.x * Math.cos(angleOffset) - gift.z * Math.sin(angleOffset);
+            const rz = lx * sa + lz * ca + gift.x * Math.sin(angleOffset) + gift.z * Math.cos(angleOffset);
+            return project(rx, ly, rz);
+        });
+
+        if (corners.some((c) => !c)) return [];
+
+        const faceDefs = [
+            { idx: [0, 1, 5, 4], color: gift.side, ribbonDir: 'v' },
+            { idx: [1, 2, 6, 5], color: gift.body, ribbonDir: 'v' },
+            { idx: [2, 3, 7, 6], color: gift.side, ribbonDir: 'v' },
+            { idx: [3, 0, 4, 7], color: gift.body, ribbonDir: 'v' },
+            { idx: [4, 5, 6, 7], color: gift.top, ribbonDir: 'cross' }
+        ];
+
+        return faceDefs.map((f) => {
+            const pts = f.idx.map((i) => corners[i]);
+            const depth = pts.reduce((acc, p) => acc + p.depth, 0) / 4;
+            return { pts, color: f.color, ribbonColor: gift.ribbon, ribbonDir: f.ribbonDir, depth };
+        });
+    }
+
+    // ==================================
+    // 4. BAŁWANEK 3D (PRZEWRACANIE PO 5 KLIKNIĘCIACH)
+    // ==================================
+    const snowman = {
+        x: 3.4,
+        z: 1.5,
+        clicks: 0,
+        fallen: false,
+        fallAngle: 0,
+        targetFall: 0,
+        wobble: 0,
+        badgeText: '',
+        badgeTimer: 0,
+        hitCircles: []
+    };
+
+    const snowmanParts = [
+        { lx: 0, ly: 0.58, lz: 0, r: 0.62, color: '#f0f6ff', kind: 'snowball' },
+        { lx: 0, ly: 1.48, lz: 0, r: 0.46, color: '#f4f8ff', kind: 'snowball' },
+        { lx: 0, ly: 2.18, lz: 0, r: 0.34, color: '#f7fbff', kind: 'snowball' },
+        { lx: 0, ly: 1.85, lz: 0, r: 0.36, color: '#e63946', kind: 'scarf' },
+        { lx: 0, ly: 1.58, lz: 0.43, r: 0.06, color: '#1b263b', kind: 'detail' },
+        { lx: 0, ly: 1.38, lz: 0.46, r: 0.06, color: '#1b263b', kind: 'detail' },
+        { lx: -0.12, ly: 2.26, lz: 0.31, r: 0.045, color: '#0d1b2a', kind: 'detail' },
+        { lx: 0.12, ly: 2.26, lz: 0.31, r: 0.045, color: '#0d1b2a', kind: 'detail' },
+        { lx: 0, ly: 2.18, lz: 0.4, r: 0.06, color: '#ff7b00', kind: 'nose' },
+        { lx: 0, ly: 2.48, lz: 0, r: 0.36, color: '#1d222b', kind: 'brim' },
+        { lx: 0, ly: 2.75, lz: 0, r: 0.23, color: '#1d222b', kind: 'hat' }
+    ];
+
+    function getSnowmanWorldPos(part) {
+        const tilt = snowman.fallAngle + snowman.wobble;
+        const ct = Math.cos(tilt);
+        const st = Math.sin(tilt);
+        const wx = snowman.x + part.lx * ct + part.ly * st;
+        const wy = Math.max(part.r * 0.6, -part.lx * st + part.ly * ct);
+        const wz = snowman.z + part.lz;
+        return { x: wx, y: wy, z: wz };
+    }
+
+    function spawnSnowBurst(wx, wy, wz) {
+        const count = 38;
+        const particles = [];
+        for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 1.2 + Math.random() * 2.8;
+            particles.push({
+                x: wx,
+                y: wy,
+                z: wz,
+                vx: Math.cos(a) * spd,
+                vy: 1.5 + Math.random() * 2.8,
+                vz: Math.sin(a) * spd
+            });
+        }
+        fireworks.push({ color: '#eef6ff', particles, life: 1.1, maxLife: 1.1 });
+    }
+
+    function isHitSnowman(sx, sy) {
+        return snowman.hitCircles.some((c) => Math.hypot(sx - c.x, sy - c.y) <= c.r * 1.65);
+    }
+
+    function handleSnowmanClick() {
+        snowman.clicks++;
+        snowman.wobble = snowman.fallen ? 0.08 : 0.16;
+
+        if (!snowman.fallen) {
+            snowman.badgeText = `${snowman.clicks}/5`;
+            snowman.badgeTimer = 1.1;
+            if (snowman.clicks >= 5) {
+                snowman.fallen = true;
+                snowman.targetFall = Math.PI * 0.46;
+                snowman.clicks = 0;
+                snowman.badgeText = 'Bum! Kliknij 5× w kulę';
+                snowman.badgeTimer = 1.8;
+                spawnSnowBurst(snowman.x + 1.2, 0.7, snowman.z);
+            }
+        } else {
+            snowman.badgeText = `${snowman.clicks}/5`;
+            snowman.badgeTimer = 1.1;
+            if (snowman.clicks >= 5) {
+                snowman.fallen = false;
+                snowman.targetFall = 0;
+                snowman.clicks = 0;
+                snowman.badgeText = 'Hop! Znowu stoję!';
+                snowman.badgeTimer = 1.5;
+                spawnSnowBurst(snowman.x, 1.4, snowman.z);
+            }
+        }
+    }
+
+    // ==================================
+    // 5. FAJERWERKI I RAKIETY
+    // ==================================
+    const fireworks = [];
+    const rockets = [];
+    const fireworkColors = ['#ff3b30', '#ffd166', '#4cc9f0', '#f72585', '#72efdd', '#ffffff', '#ff9f1c'];
+
+    function createExplosionAt(origin, customColor = null) {
+        if (fireworks.length >= 16) return;
+        const color = customColor || fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+        const count = 110;
+        const particles = [];
+
+        for (let i = 0; i < count; i++) {
+            const u = Math.random();
+            const v = Math.random();
+            const theta = u * Math.PI * 2;
+            const phi = Math.acos(2 * v - 1);
+            const speed = 2.0 + Math.random() * 4.6;
+
+            particles.push({
+                x: origin.x,
+                y: origin.y,
+                z: origin.z,
+                vx: Math.sin(phi) * Math.cos(theta) * speed,
+                vy: Math.cos(phi) * speed,
+                vz: Math.sin(phi) * Math.sin(theta) * speed
+            });
+        }
+
+        fireworks.push({ color, particles, life: 2.2, maxLife: 2.2 });
+    }
+
+    function launchRocketTo(target) {
+        const color = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+        rockets.push({
+            x: target.x * 0.45,
+            y: 0.2,
+            z: target.z * 0.45,
+            tx: target.x,
+            ty: target.y,
+            tz: target.z,
+            color,
+            progress: 0,
+            duration: 0.52
+        });
+    }
+
+    function createAutoFirework() {
+        if (!isNewYear) return;
+        createExplosionAt({
+            x: (Math.random() - 0.5) * 14,
+            y: 5.8 + Math.random() * 4.5,
+            z: (Math.random() - 0.5) * 8 - 2
+        });
+    }
+
+    const fireworkTimer = setInterval(createAutoFirework, 1100);
+
+    // ==================================
+    // 6. STEROWANIE (OBRÓT, ZOOM, PINCH, KLIK — iOS SAFE)
+    // ==================================
+    const activePointers = new Map();
+    let isDragging = false;
+    let downX = 0;
+    let downY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let prevPinchDist = 0;
+
+    function getPinchDistance() {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return 0;
+        return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+            isDragging = true;
+            downX = lastX = e.clientX;
+            downY = lastY = e.clientY;
+            prevPinchDist = 0;
+        } else if (activePointers.size === 2) {
+            isDragging = false;
+            prevPinchDist = getPinchDistance();
+        }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+            const dist = getPinchDistance();
+            if (prevPinchDist > 0 && dist > 0) {
+                distance = Math.max(7.5, Math.min(26, distance * (prevPinchDist / dist)));
+            }
+            prevPinchDist = dist;
+            return;
+        }
+
+        if (!isDragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        yaw += dx * 0.008;
+        pitch = Math.max(-0.15, Math.min(-0.05, pitch + dy * 0.006));
+    });
+
+    function finishPointer(e) {
+        const wasSingleTap = isDragging && activePointers.size === 1;
+        activePointers.delete(e.pointerId);
+
+        if (activePointers.size < 2) {
+            prevPinchDist = 0;
+        }
+
+        if (wasSingleTap) {
+            isDragging = false;
+            const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+            if (moved < 10) {
+                if (isHitSnowman(e.clientX, e.clientY)) {
+                    handleSnowmanClick();
+                } else {
+                    launchRocketTo(screenToWorldBurst(e.clientX, e.clientY));
+                }
+            }
+        } else if (activePointers.size === 0) {
+            isDragging = false;
+        }
+    }
+
+    canvas.addEventListener('pointerup', finishPointer);
+    canvas.addEventListener('pointercancel', finishPointer);
+
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        distance = Math.max(7.5, Math.min(26, distance + e.deltaY * 0.012));
+    }, { passive: false });
+
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+
+    // ==================================
+    // 7. ODLICZANIE 2027
+    // ==================================
+    const els = {
+        days: document.getElementById('days'),
+        hours: document.getElementById('hours'),
+        minutes: document.getElementById('minutes'),
+        seconds: document.getElementById('seconds'),
+        message: document.getElementById('message')
+    };
+
+    const targetTime = new Date('2027-01-01T00:00:00+01:00').getTime();
+    let isNewYear = false;
+
+    function updateClock() {
+        const diff = targetTime - Date.now();
+        if (diff <= 0) {
+            isNewYear = true;
+            els.days.textContent = '00';
+            els.hours.textContent = '00';
+            els.minutes.textContent = '00';
+            els.seconds.textContent = '00';
+            els.message.textContent = '🎆 SZCZĘŚLIWEGO NOWEGO ROKU 2027! 🎆';
+            return;
+        }
+        isNewYear = false;
+        const sec = Math.floor(diff / 1000);
+        els.days.textContent = String(Math.floor(sec / 86400)).padStart(2, '0');
+        els.hours.textContent = String(Math.floor((sec % 86400) / 3600)).padStart(2, '0');
+        els.minutes.textContent = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        els.seconds.textContent = String(sec % 60).padStart(2, '0');
+    }
+
+    updateClock();
+    const clockTimer = setInterval(updateClock, 250);
+
+    // ==================================
+    // 8. POMOCNICZE RYSOWANIE
+    // ==================================
+    function drawStar(cx, cy, outerR, innerR, rot) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+            const r = i % 2 === 0 ? outerR : innerR;
+            const a = (i * Math.PI) / 5 - Math.PI / 2;
+            const x = Math.cos(a) * r;
+            const y = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.shadowColor = '#ffaa00';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#ffd166';
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawFloorGrid() {
+        ctx.save();
+
+        const layers = [
+            { r: 13, color: 'rgba(205, 226, 248, 0.22)' },
+            { r: 9.5, color: 'rgba(225, 239, 255, 0.32)' },
+            { r: 5.8, color: 'rgba(242, 249, 255, 0.45)' }
+        ];
+
+        for (const layer of layers) {
+            ctx.beginPath();
+            let started = false;
+            for (let i = 0; i <= 48; i++) {
+                const a = (i / 48) * Math.PI * 2;
+                const p = project(Math.cos(a) * layer.r, 0, Math.sin(a) * layer.r);
+                if (!p) continue;
+                if (!started) {
+                    ctx.moveTo(p.x, p.y);
+                    started = true;
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+            }
+            ctx.closePath();
+            ctx.fillStyle = layer.color;
+            ctx.fill();
+        }
+
+        ctx.strokeStyle = 'rgba(42, 92, 155, 0.25)';
+        ctx.lineWidth = 1;
+        for (let r = 2; r <= 12; r += 2) {
+            ctx.beginPath();
+            let started = false;
+            for (let i = 0; i <= 48; i++) {
+                const a = (i / 48) * Math.PI * 2;
+                const p = project(Math.cos(a) * r, 0, Math.sin(a) * r);
+                if (!p) continue;
+                if (!started) {
+                    ctx.moveTo(p.x, p.y);
+                    started = true;
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+            }
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    function drawGiftFace(face) {
+        const { pts, color, ribbonColor, ribbonDir } = face;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        ctx.strokeStyle = ribbonColor;
+        ctx.lineWidth = Math.max(2, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) * 0.14);
+
+        const mid = (a, b) => ({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 });
+
+        if (ribbonDir === 'v') {
+            const m1 = mid(pts[0], pts[1]);
+            const m2 = mid(pts[3], pts[2]);
+            ctx.beginPath();
+            ctx.moveTo(m1.x, m1.y);
+            ctx.lineTo(m2.x, m2.y);
+            ctx.stroke();
+        } else {
+            const m01 = mid(pts[0], pts[1]);
+            const m23 = mid(pts[2], pts[3]);
+            const m12 = mid(pts[1], pts[2]);
+            const m30 = mid(pts[3], pts[0]);
+            ctx.beginPath();
+            ctx.moveTo(m01.x, m01.y);
+            ctx.lineTo(m23.x, m23.y);
+            ctx.moveTo(m12.x, m12.y);
+            ctx.lineTo(m30.x, m30.y);
+            ctx.stroke();
+
+            const center = mid(m01, m23);
+            ctx.fillStyle = ribbonColor;
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, Math.max(2, ctx.lineWidth * 0.8), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.stroke();
+    }
+
+    // ==================================
+    // 9. PĘTLA ANIMACJI
+    // ==================================
+    let prevTime = performance.now();
+    let treeAngle = 0;
+
+    function animate(time = performance.now()) {
+        requestAnimationFrame(animate);
+        const delta = Math.min((time - prevTime) / 1000, 0.05);
+        prevTime = time;
+        const elapsed = time * 0.001;
+
+        if (!isDragging && activePointers.size === 0) treeAngle += delta * 0.14;
+
+        snowman.fallAngle += (snowman.targetFall - snowman.fallAngle) * Math.min(1, delta * 6.5);
+        snowman.wobble *= Math.exp(-9 * delta);
+        if (snowman.badgeTimer > 0) snowman.badgeTimer = Math.max(0, snowman.badgeTimer - delta);
+
+        ctx.clearRect(0, 0, width, height);
+
+        for (const s of stars) {
+            const alpha = 0.45 + 0.45 * Math.sin(elapsed * 2 + s.phase);
+            ctx.fillStyle = `rgba(235, 245, 255, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        drawFloorGrid();
+
+        const ct = Math.cos(treeAngle);
+        const st = Math.sin(treeAngle);
+        const renderQueue = [];
+        snowman.hitCircles = [];
+
+        for (const item of treeItems) {
+            const wx = item.x * ct - item.z * st;
+            const wz = item.x * st + item.z * ct;
+            const p = project(wx, item.y, wz);
+            if (p) renderQueue.push({ kind: 'tree', item, p, depth: p.depth });
+        }
+
+        for (const gift of giftBoxes) {
+            const faces = buildGiftFaces(gift, treeAngle);
+            for (const face of faces) {
+                renderQueue.push({ kind: 'gift', face, depth: face.depth });
+            }
+        }
+
+        for (const part of snowmanParts) {
+            const wp = getSnowmanWorldPos(part);
+            const p = project(wp.x, wp.y, wp.z);
+            if (p) {
+                renderQueue.push({ kind: 'snowman', part, p, depth: p.depth });
+                if (part.kind === 'snowball') {
+                    snowman.hitCircles.push({
+                        x: p.x,
+                        y: p.y,
+                        r: Math.max(6, part.r * p.scale)
+                    });
+                }
+            }
+        }
+
+        for (const f of snowflakes) {
+            f.y -= f.speed * delta;
+            if (f.y < 0.05) {
+                f.y = 13.5 + Math.random() * 2;
+                f.x = (Math.random() - 0.5) * 26;
+                f.z = (Math.random() - 0.5) * 26;
+            }
+            const sx = f.x + Math.sin(elapsed * 0.8 + f.driftPhase) * f.driftAmp;
+            const p = project(sx, f.y, f.z);
+            if (p) renderQueue.push({ kind: 'snow', r: f.r, p, depth: p.depth });
+        }
+
+        renderQueue.sort((a, b) => b.depth - a.depth);
+
+        for (const obj of renderQueue) {
+            if (obj.kind === 'gift') {
+                drawGiftFace(obj.face);
+            } else if (obj.kind === 'snow') {
+                const rad = Math.max(0.8, obj.r * obj.p.scale);
+                ctx.fillStyle = 'rgba(235, 246, 255, 0.82)';
+                ctx.beginPath();
+                ctx.arc(obj.p.x, obj.p.y, rad, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (obj.kind === 'snowman') {
+                const { part, p } = obj;
+                const rad = Math.max(1.2, part.r * p.scale);
+                if (part.kind === 'brim' || part.kind === 'scarf') {
+                    ctx.fillStyle = part.color;
+                    ctx.beginPath();
+                    ctx.ellipse(p.x, p.y, rad, rad * 0.35, snowman.fallAngle * 0.6, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = part.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (part.kind === 'snowball') {
+                        ctx.fillStyle = 'rgba(140, 175, 220, 0.25)';
+                        ctx.beginPath();
+                        ctx.arc(p.x + rad * 0.18, p.y + rad * 0.2, rad * 0.72, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            } else {
+                const { item, p } = obj;
+                const radius = Math.max(1.2, item.r * p.scale);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+
+                if (item.type === 'lamp') {
+                    const pulse = 0.55 + 0.45 * Math.sin(elapsed * 3.5 + item.phase);
+                    ctx.save();
+                    ctx.shadowColor = item.color;
+                    ctx.shadowBlur = 8 * pulse;
+                    ctx.fillStyle = item.color;
+                    ctx.globalAlpha = 0.55 + 0.45 * pulse;
+                    ctx.fill();
+                    ctx.restore();
+                } else if (item.type === 'ball') {
+                    ctx.save();
+                    ctx.fillStyle = item.color;
+                    ctx.shadowColor = item.color;
+                    ctx.shadowBlur = 4;
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                    ctx.beginPath();
+                    ctx.arc(p.x - radius * 0.28, p.y - radius * 0.28, radius * 0.28, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                } else {
+                    ctx.fillStyle = item.color;
+                    ctx.fill();
+                }
+            }
+        }
+
+        if (snowman.badgeTimer > 0 && snowman.badgeText) {
+            const labelPos = project(
+                snowman.x + (snowman.fallen ? 1.2 : 0),
+                snowman.fallen ? 1.65 : 3.45,
+                snowman.z
+            );
+            if (labelPos) {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, snowman.badgeTimer);
+                ctx.font = 'bold 13px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = 'rgba(5, 13, 30, 0.72)';
+                const tw = ctx.measureText(snowman.badgeText).width;
+                ctx.fillRect(labelPos.x - tw * 0.5 - 8, labelPos.y - 16, tw + 16, 22);
+                ctx.fillStyle = '#ffe89e';
+                ctx.fillText(snowman.badgeText, labelPos.x, labelPos.y);
+                ctx.restore();
+            }
+        }
+
+        const starPos = project(0, 6.45, 0);
+        if (starPos) {
+            drawStar(starPos.x, starPos.y, 0.52 * starPos.scale, 0.23 * starPos.scale, Math.sin(elapsed * 1.4) * 0.2);
+        }
+
+        for (let i = rockets.length - 1; i >= 0; i--) {
+            const r = rockets[i];
+            r.progress += delta / r.duration;
+            const t = Math.min(1, r.progress);
+            const eased = 1 - Math.pow(1 - t, 2);
+
+            r.x += (r.tx - r.x) * Math.min(1, delta * 8);
+            r.y += (r.ty - r.y) * Math.min(1, delta * 8);
+            r.z += (r.tz - r.z) * Math.min(1, delta * 8);
+
+            const p = project(r.x, r.y, r.z);
+            if (p) {
+                ctx.save();
+                ctx.shadowColor = r.color;
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = r.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.max(2, 0.12 * p.scale), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            if (t >= 1 || eased >= 0.99) {
+                createExplosionAt({ x: r.tx, y: r.ty, z: r.tz }, r.color);
+                rockets.splice(i, 1);
+            }
+        }
+
+        const drag = Math.exp(-0.9 * delta);
+        for (let i = fireworks.length - 1; i >= 0; i--) {
+            const f = fireworks[i];
+            f.life -= delta;
+            const alpha = Math.max(0, f.life / f.maxLife);
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = f.color;
+            ctx.shadowColor = f.color;
+            ctx.shadowBlur = 6;
+
+            for (const pt of f.particles) {
+                pt.vx *= drag;
+                pt.vy = pt.vy * drag - 2.3 * delta;
+                pt.vz *= drag;
+
+                pt.x += pt.vx * delta;
+                pt.y += pt.vy * delta;
+                pt.z += pt.vz * delta;
+
+                const p = project(pt.x, pt.y, pt.z);
+                if (!p) continue;
+                const r = Math.max(1.1, 0.085 * p.scale);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+
+            if (f.life <= 0) fireworks.splice(i, 1);
+        }
+    }
+
+    requestAnimationFrame(animate);
+
+    window.addEventListener('pagehide', () => {
+        clearInterval(fireworkTimer);
+        clearInterval(clockTimer);
+    });
+})();
+</script>
+</body>
+</html>
