@@ -138,7 +138,7 @@ h1 {
     resize();
 
     // ==================================
-    // 1. KAMERA 3D I PROJEKCJA
+    // 1. KAMERA 3D
     // ==================================
     let yaw = 0.55;
     let pitch = -0.05;
@@ -151,9 +151,9 @@ h1 {
         const cp = Math.cos(pitch);
         const sp = Math.sin(pitch);
 
-        let rx = x * cy - z * sy;
-        let rz = x * sy + z * cy;
-        let ry = y - targetY;
+        const rx = x * cy - z * sy;
+        const rz = x * sy + z * cy;
+        const ry = y - targetY;
 
         const py = ry * cp - rz * sp;
         const pz = ry * sp + rz * cp + distance;
@@ -188,7 +188,7 @@ h1 {
     }
 
     // ==================================
-    // 2. GWIAZDY I ŚNIEG 3D
+    // 2. GWIAZDY I ŚNIEG
     // ==================================
     const stars = Array.from({ length: 180 }, () => ({
         x: Math.random(),
@@ -208,7 +208,7 @@ h1 {
     }));
 
     // ==================================
-    // 3. ELEMENTY CHOINKI I PREZENTY 3D
+    // 3. CHOINKA Z IGLIWIA I PREZENTY
     // ==================================
     const treeItems = [];
 
@@ -275,13 +275,15 @@ h1 {
     }
 
     const giftBoxes = [
-        { x: 1.35, z: 0.95, w: 0.95, h: 0.68, d: 0.85, rot: 0.35, body: '#e63946', side: '#b82532', top: '#f25c66', ribbon: '#ffd166' },
-        { x: -1.25, z: 1.05, w: 0.82, h: 0.82, d: 0.82, rot: -0.45, body: '#3a86ff', side: '#2661c2', top: '#64a2ff', ribbon: '#ffffff' },
-        { x: -0.25, z: 1.65, w: 1.05, h: 0.56, d: 0.72, rot: 0.12, body: '#ffbe0b', side: '#d49a00', top: '#ffd859', ribbon: '#e63946' },
-        { x: 0.85, z: -1.25, w: 0.92, h: 0.74, d: 0.92, rot: 0.7, body: '#8338ec', side: '#5c21b0', top: '#a266f7', ribbon: '#ffd166' },
-        { x: -1.4, z: -0.75, w: 0.78, h: 0.62, d: 0.95, rot: -0.2, body: '#06d6a0', side: '#04a379', top: '#47e8be', ribbon: '#ff006e' },
-        { x: 1.75, z: -0.25, w: 0.66, h: 0.58, d: 0.66, rot: 0.5, body: '#f72585', side: '#bf1764', top: '#ff5ca6', ribbon: '#ffd166' }
+        { id: 'red', x: 1.35, z: 0.95, w: 0.95, h: 0.68, d: 0.85, rot: 0.35, body: '#e63946', side: '#b82532', top: '#f25c66', ribbon: '#ffd166' },
+        { id: 'blue', x: -1.25, z: 1.05, w: 0.82, h: 0.82, d: 0.82, rot: -0.45, body: '#3a86ff', side: '#2661c2', top: '#64a2ff', ribbon: '#ffffff' },
+        { id: 'gold', x: -0.25, z: 1.65, w: 1.05, h: 0.56, d: 0.72, rot: 0.12, body: '#ffbe0b', side: '#d49a00', top: '#ffd859', ribbon: '#e63946' },
+        { id: 'purple', x: 0.85, z: -1.25, w: 0.92, h: 0.74, d: 0.92, rot: 0.7, body: '#8338ec', side: '#5c21b0', top: '#a266f7', ribbon: '#ffd166' },
+        { id: 'green', x: -1.4, z: -0.75, w: 0.78, h: 0.62, d: 0.95, rot: -0.2, body: '#06d6a0', side: '#04a379', top: '#47e8be', ribbon: '#ff006e' },
+        { id: 'pink', x: 1.75, z: -0.25, w: 0.66, h: 0.58, d: 0.66, rot: 0.5, body: '#f72585', side: '#bf1764', top: '#ff5ca6', ribbon: '#ffd166' }
     ];
+
+    const greenGiftHitCircles = [];
 
     function buildGiftFaces(gift, angleOffset) {
         const angle = gift.rot + angleOffset;
@@ -301,6 +303,15 @@ h1 {
 
         if (corners.some((c) => !c)) return [];
 
+        if (gift.id === 'green') {
+            const center = corners.reduce((acc, c) => ({ x: acc.x + c.x / 8, y: acc.y + c.y / 8, scale: acc.scale + c.scale / 8 }), { x: 0, y: 0, scale: 0 });
+            greenGiftHitCircles.push({
+                x: center.x,
+                y: center.y,
+                r: Math.max(24, Math.max(gift.w, gift.h) * center.scale * 0.65)
+            });
+        }
+
         const faceDefs = [
             { idx: [0, 1, 5, 4], color: gift.side, ribbonDir: 'v' },
             { idx: [1, 2, 6, 5], color: gift.body, ribbonDir: 'v' },
@@ -316,15 +327,21 @@ h1 {
         });
     }
 
+    function isHitGreenGift(sx, sy) {
+        return greenGiftHitCircles.some((c) => Math.hypot(sx - c.x, sy - c.y) <= c.r);
+    }
+
     // ==================================
-    // 4. BAŁWANEK 3D (CZARNY -> PRZEWRÓCENIE -> BIAŁY PO POWROCIE)
+    // 4. BAŁWAN
     // ==================================
     const snowman = {
         x: 3.4,
+        y: 0,
         z: 1.5,
         clicks: 0,
         fallen: false,
-        snowTheme: 'black', // 'black' na starcie, 'white' po powrocie z przewrócenia
+        snowTheme: 'black',
+        protectedWhite: false,
         fallAngle: 0,
         targetFall: 0,
         wobble: 0,
@@ -391,22 +408,63 @@ h1 {
         return { x: wx, y: wy, z: wz };
     }
 
-    function spawnSnowBurst(wx, wy, wz, color = '#eef6ff') {
-        const count = 38;
+    // ==================================
+    // 5. FAJERWERKI I DYM
+    // ==================================
+    const fireworks = [];
+    const rockets = [];
+    const shockwaves = [];
+    const smokePuffs = [];
+    const fireworkColors = ['#ff3b30', '#ffd166', '#4cc9f0', '#f72585', '#72efdd', '#ffffff', '#ff9f1c'];
+
+    function spawnBurstParticles(wx, wy, wz, color = '#eef6ff', count = 38) {
         const particles = [];
         for (let i = 0; i < count; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const spd = 1.2 + Math.random() * 2.8;
+            const u = Math.random();
+            const v = Math.random();
+            const theta = u * Math.PI * 2;
+            const phi = Math.acos(2 * v - 1);
+            const spd = 1.6 + Math.random() * 3.6;
             particles.push({
                 x: wx,
                 y: wy,
                 z: wz,
-                vx: Math.cos(a) * spd,
-                vy: 1.5 + Math.random() * 2.8,
-                vz: Math.sin(a) * spd
+                vx: Math.sin(phi) * Math.cos(theta) * spd,
+                vy: Math.abs(Math.cos(phi)) * spd + 0.8,
+                vz: Math.sin(phi) * Math.sin(theta) * spd
             });
         }
-        fireworks.push({ color, particles, life: 1.1, maxLife: 1.1 });
+        fireworks.push({ color, particles, life: 1.35, maxLife: 1.35 });
+    }
+
+    function spawnSmokePuff(wx, wy, wz, count = 14) {
+        for (let i = 0; i < count; i++) {
+            smokePuffs.push({
+                x: wx + (Math.random() - 0.5) * 0.9,
+                y: wy + Math.random() * 0.5,
+                z: wz + (Math.random() - 0.5) * 0.9,
+                vx: (Math.random() - 0.5) * 0.65,
+                vy: 0.65 + Math.random() * 1.15,
+                vz: (Math.random() - 0.5) * 0.65,
+                r: 0.25 + Math.random() * 0.35,
+                life: 1.6 + Math.random() * 1.1,
+                maxLife: 2.7
+            });
+        }
+    }
+
+    function triggerRocketTestExplosion(origin) {
+        spawnBurstParticles(origin.x, origin.y, origin.z, '#ff3b30', 95);
+        spawnBurstParticles(origin.x, origin.y + 0.3, origin.z, '#ff9f1c', 85);
+        spawnBurstParticles(origin.x, origin.y - 0.2, origin.z, '#fff3b0', 70);
+        spawnSmokePuff(origin.x, origin.y, origin.z, 18);
+        shockwaves.push({
+            x: origin.x,
+            y: origin.y,
+            z: origin.z,
+            life: 0.9,
+            maxLife: 0.9
+        });
     }
 
     function isHitSnowman(sx, sy) {
@@ -414,6 +472,13 @@ h1 {
     }
 
     function handleSnowmanClick() {
+        if (snowman.protectedWhite) {
+            snowman.wobble = 0.03;
+            snowman.badgeText = 'Nie bij bałwanka!';
+            snowman.badgeTimer = 1.5;
+            return;
+        }
+
         snowman.clicks++;
         snowman.wobble = snowman.fallen ? 0.08 : 0.16;
 
@@ -424,9 +489,9 @@ h1 {
                 snowman.fallen = true;
                 snowman.targetFall = Math.PI * 0.46;
                 snowman.clicks = 0;
-                snowman.badgeText = 'Bum! Kliknij 5× żeby wrócił';
+                snowman.badgeText = 'Gleba! Jeszcze 5× na pion';
                 snowman.badgeTimer = 1.8;
-                spawnSnowBurst(snowman.x + 1.2, 0.7, snowman.z, '#9fb3c8');
+                spawnBurstParticles(snowman.x + 1.2, 0.7, snowman.z, '#9fb3c8');
             }
         } else {
             snowman.badgeText = `${snowman.clicks}/5`;
@@ -435,23 +500,249 @@ h1 {
                 snowman.fallen = false;
                 snowman.targetFall = 0;
                 snowman.snowTheme = 'white';
+                snowman.protectedWhite = true;
                 snowman.clicks = 0;
-                snowman.badgeText = 'Hop! Już biały!';
-                snowman.badgeTimer = 1.6;
-                spawnSnowBurst(snowman.x, 1.4, snowman.z, '#ffffff');
+                snowman.badgeText = 'Węgiel zeskrobany! Nie bij bałwanka';
+                snowman.badgeTimer = 1.9;
+                spawnBurstParticles(snowman.x, 1.4, snowman.z, '#ffffff');
             }
         }
     }
 
     // ==================================
-    // 5. FAJERWERKI I RAKIETY
+    // 6. GWIAZDKA NA CHOINCE (JEDNORAZOWO)
     // ==================================
-    const fireworks = [];
-    const rockets = [];
-    const fireworkColors = ['#ff3b30', '#ffd166', '#4cc9f0', '#f72585', '#72efdd', '#ffffff', '#ff9f1c'];
+    const treeStar = {
+        x: 0,
+        y: 6.45,
+        z: 0,
+        hit: null,
+        shownOnce: false,
+        timer: 0,
+        maxDuration: 8.5,
+        lines: [
+            'Niech Ci gwiazdka pomyślności nigdy nie zagaśnie, nigdy nie zagaśnie.',
+            'A kto z nami nie wypije, niech się pod stołem zaśnie!'
+        ]
+    };
+
+    function isHitTreeStar(sx, sy) {
+        if (!treeStar.hit) return false;
+        return Math.hypot(sx - treeStar.hit.x, sy - treeStar.hit.y) <= treeStar.hit.r * 1.45;
+    }
+
+    function handleTreeStarClick() {
+        if (treeStar.shownOnce) return;
+        treeStar.shownOnce = true;
+        treeStar.timer = treeStar.maxDuration;
+        spawnBurstParticles(treeStar.x, treeStar.y, treeStar.z, '#ffd166', 65);
+        spawnBurstParticles(treeStar.x, treeStar.y, treeStar.z, '#ffffff', 35);
+    }
+
+    // ==================================
+    // 7. JELEŃ, ZAPRZĘG, LĄDOWANIE I ELFY
+    // ==================================
+    const HERO_DEER_HOME = { x: -4.1, z: 1.4 };
+
+    const heroDeer = {
+        active: false,
+        departed: false,
+        x: HERO_DEER_HOME.x,
+        y: 0.4,
+        z: HERO_DEER_HOME.z,
+        vx: 0,
+        vz: 0,
+        vy: 0,
+        yaw: 0.65,
+        hits: 0,
+        wobble: 0,
+        badgeText: '',
+        badgeTimer: 0,
+        hitCircles: []
+    };
+
+    const deerBodyParts = [
+        { lx: 0, ly: 1.15, lz: 0, r: 0.52, color: '#7a4928', kind: 'body' },
+        { lx: 0.52, ly: 1.2, lz: 0, r: 0.46, color: '#85512e', kind: 'body' },
+        { lx: -0.54, ly: 1.12, lz: 0, r: 0.44, color: '#734425', kind: 'body' },
+        { lx: 0.54, ly: 0.48, lz: 0.24, r: 0.13, color: '#4a2b18', kind: 'leg' },
+        { lx: 0.54, ly: 0.48, lz: -0.24, r: 0.13, color: '#4a2b18', kind: 'leg' },
+        { lx: -0.56, ly: 0.48, lz: 0.24, r: 0.13, color: '#4a2b18', kind: 'leg' },
+        { lx: -0.56, ly: 0.48, lz: -0.24, r: 0.13, color: '#4a2b18', kind: 'leg' },
+        { lx: -0.98, ly: 1.22, lz: 0, r: 0.14, color: '#f3e8dc', kind: 'detail' },
+        { lx: 0.86, ly: 1.72, lz: 0, r: 0.27, color: '#85512e', kind: 'neck' },
+        { lx: 1.14, ly: 2.22, lz: 0, r: 0.29, color: '#8f5935', kind: 'head' },
+        { lx: 1.44, ly: 2.16, lz: 0, r: 0.17, color: '#a8724c', kind: 'snout' },
+        { lx: 1.62, ly: 2.18, lz: 0, r: 0.08, color: '#ff2e4c', kind: 'nose' },
+        { lx: 1.24, ly: 2.3, lz: 0.2, r: 0.045, color: '#111827', kind: 'detail' },
+        { lx: 1.24, ly: 2.3, lz: -0.2, r: 0.045, color: '#111827', kind: 'detail' },
+        { lx: 1.0, ly: 2.66, lz: 0.2, r: 0.07, color: '#e6ccb2', kind: 'antler' },
+        { lx: 1.16, ly: 2.9, lz: 0.33, r: 0.055, color: '#e6ccb2', kind: 'antler' },
+        { lx: 1.0, ly: 2.66, lz: -0.2, r: 0.07, color: '#e6ccb2', kind: 'antler' },
+        { lx: 1.16, ly: 2.9, lz: -0.33, r: 0.055, color: '#e6ccb2', kind: 'antler' }
+    ];
+
+    const convoy = {
+        active: false,
+        progress: 0,
+        duration: 6.8,
+        sleighPos: { x: 0, y: 0, z: 0 },
+        hitCircles: [],
+        deers: [
+            { ox: 2.6, oy: 0.3, oz: -0.8 },
+            { ox: 1.3, oy: 0.15, oz: 0.7 },
+            { ox: 0.0, oy: 0.0, oz: -0.3 },
+            { ox: -1.4, oy: -0.15, oz: 0.6 }
+        ]
+    };
+
+    const crashedSanta = {
+        state: 'none',
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        targetX: 2.8,
+        targetZ: -3.6,
+        smokeTimer: 0,
+        badgeText: '',
+        badgeTimer: 0,
+        santaHitCircles: [],
+        giftHitCircle: null
+    };
+
+    const safeCamp = {
+        active: false,
+        x: -3.6,
+        z: -3.4,
+        wishText: '',
+        wishTimer: 0,
+        sleighGifts: [
+            { id: 'g1', lx: -0.25, ly: 0.92, lz: -0.25, color: '#06d6a0', ribbon: '#ffd166', taps: 0, opened: false, elfIdx: 0, hit: null },
+            { id: 'g2', lx: 0.25, ly: 0.95, lz: 0.2, color: '#ffd166', ribbon: '#e63946', taps: 0, opened: false, elfIdx: 1, hit: null },
+            { id: 'g3', lx: -0.55, ly: 0.9, lz: 0.28, color: '#4cc9f0', ribbon: '#ffffff', taps: 0, opened: false, elfIdx: 2, hit: null },
+            { id: 'g4', lx: 0.45, ly: 0.88, lz: -0.28, color: '#f72585', ribbon: '#ffd166', taps: 0, opened: false, elfIdx: 3, hit: null },
+            { id: 'g5', lx: 0.05, ly: 1.15, lz: 0.0, color: '#a266f7', ribbon: '#72efdd', taps: 0, opened: false, elfIdx: 4, hit: null }
+        ],
+        elves: [
+            {
+                ox: -1.45, oz: -0.45, hat: '#2ec4b6', tunic: '#1b9aaa', giftColor: '#ffbe0b', ribbon: '#fff',
+                wish: 'Spokoju i ciepła pod kocem.',
+                snark: 'Skarpetki w kropki. Przynajmniej nie znikną w pralce.',
+                visible: false, giftTaps: 0, giftOpened: false, giftHit: null
+            },
+            {
+                ox: -0.95, oz: 1.45, hat: '#ff6b6b', tunic: '#d62828', giftColor: '#4cc9f0', ribbon: '#ffd166',
+                wish: 'Samych trafionych pomysłów.',
+                snark: 'Powietrze z Laponii. Pakowane ręcznie, darmowa dostawa.',
+                visible: false, giftTaps: 0, giftOpened: false, giftHit: null
+            },
+            {
+                ox: 0.55, oz: 2.05, hat: '#ffd166', tunic: '#e09f3e', giftColor: '#06d6a0', ribbon: '#ff006e',
+                wish: 'Dobrej kawy o poranku.',
+                snark: 'Kupony na uśmiech. Ważne tylko w dni robocze.',
+                visible: false, giftTaps: 0, giftOpened: false, giftHit: null
+            },
+            {
+                ox: 2.25, oz: 1.45, hat: '#4cc9f0', tunic: '#3a86ff', giftColor: '#e63946', ribbon: '#ffd166',
+                wish: 'Mniej pośpiechu, więcej uśmiechu.',
+                snark: 'Instrukcja obsługi nowego roku. Strony puste.',
+                visible: false, giftTaps: 0, giftOpened: false, giftHit: null
+            },
+            {
+                ox: 1.85, oz: -1.15, hat: '#f72585', tunic: '#b5179e', giftColor: '#72efdd', ribbon: '#1d222b',
+                wish: 'Szczęścia, które zostaje na dłużej.',
+                snark: 'Zapasowa wstążka. Bo poprzednią zepsułeś.',
+                visible: false, giftTaps: 0, giftOpened: false, giftHit: null
+            }
+        ]
+    };
+
+    function summonHeroDeerFromGift() {
+        if (heroDeer.departed) {
+            spawnBurstParticles(-1.4, 1.0, -0.75, '#47e8be', 42);
+            return;
+        }
+        heroDeer.active = true;
+        heroDeer.x = -1.4;
+        heroDeer.z = -0.75;
+        heroDeer.y = 0.6;
+        heroDeer.vx = (HERO_DEER_HOME.x - heroDeer.x) * 2.1;
+        heroDeer.vz = (HERO_DEER_HOME.z - heroDeer.z) * 2.1;
+        heroDeer.vy = 7.4;
+        heroDeer.wobble = 0.25;
+        heroDeer.badgeText = 'Złapany! Rozpędź do zaprzęgu 5×';
+        heroDeer.badgeTimer = 2.2;
+        spawnBurstParticles(-1.4, 1.1, -0.75, '#47e8be', 65);
+        spawnBurstParticles(-1.4, 1.4, -0.75, '#ffd166', 45);
+    }
+
+    function getDeerPartWorldPos(part, baseX, baseY, baseZ, yawAngle, pitchAngle = 0, scale = 1) {
+        const cp = Math.cos(pitchAngle);
+        const sp = Math.sin(pitchAngle);
+        const cy = Math.cos(yawAngle);
+        const sy = Math.sin(yawAngle);
+
+        const lx = part.lx * scale;
+        const ly = part.ly * scale;
+        const lz = part.lz * scale;
+
+        const tx = lx * cp + ly * sp;
+        const ty = -lx * sp + ly * cp;
+        const tz = lz;
+
+        return {
+            x: baseX + tx * cy - tz * sy,
+            y: baseY + ty,
+            z: baseZ + tx * sy + tz * cy
+        };
+    }
+
+    function isHitHeroDeer(sx, sy) {
+        if (!heroDeer.active || heroDeer.departed) return false;
+        return heroDeer.hitCircles.some((c) => Math.hypot(sx - c.x, sy - c.y) <= c.r * 1.6);
+    }
+
+    function isHitSanta(sx, sy) {
+        if (!convoy.active) return false;
+        return convoy.hitCircles.some((c) => Math.hypot(sx - c.x, sy - c.y) <= c.r * 1.75);
+    }
+
+    function isHitCrashedSanta(sx, sy) {
+        if (crashedSanta.state === 'none' || crashedSanta.state === 'falling') return false;
+        return crashedSanta.santaHitCircles.some((c) => Math.hypot(sx - c.x, sy - c.y) <= c.r * 1.7);
+    }
+
+    function isHitSurvivorGift(sx, sy) {
+        if (crashedSanta.state !== 'offering_gift') return false;
+        const g = crashedSanta.giftHitCircle;
+        return g ? Math.hypot(sx - g.x, sy - g.y) <= g.r * 1.5 : false;
+    }
+
+    function findHitSleighGift(sx, sy) {
+        if (!safeCamp.active) return null;
+        for (const g of safeCamp.sleighGifts) {
+            if (!g.opened && g.hit && Math.hypot(sx - g.hit.x, sy - g.hit.y) <= g.hit.r * 1.45) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    function findHitElfGift(sx, sy) {
+        if (!safeCamp.active) return null;
+        for (const elf of safeCamp.elves) {
+            if (elf.visible && !elf.giftOpened && elf.giftHit && Math.hypot(sx - elf.giftHit.x, sy - elf.giftHit.y) <= elf.giftHit.r * 1.45) {
+                return elf;
+            }
+        }
+        return null;
+    }
 
     function createExplosionAt(origin, customColor = null) {
-        if (fireworks.length >= 16) return;
+        if (fireworks.length >= 22) return;
         const color = customColor || fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
         const count = 110;
         const particles = [];
@@ -491,6 +782,110 @@ h1 {
         });
     }
 
+    function handleSantaClick() {
+        if (!convoy.active) return;
+        const hitOrigin = {
+            x: convoy.sleighPos.x,
+            y: convoy.sleighPos.y + 0.8,
+            z: convoy.sleighPos.z
+        };
+        launchRocketTo({
+            x: hitOrigin.x + 1.2,
+            y: Math.min(12.2, hitOrigin.y + 1.8),
+            z: hitOrigin.z
+        });
+        triggerRocketTestExplosion(hitOrigin);
+
+        convoy.active = false;
+        convoy.progress = 0;
+
+        crashedSanta.state = 'falling';
+        crashedSanta.x = hitOrigin.x;
+        crashedSanta.y = hitOrigin.y;
+        crashedSanta.z = hitOrigin.z;
+        crashedSanta.vx = (crashedSanta.targetX - hitOrigin.x) * 1.4;
+        crashedSanta.vz = (crashedSanta.targetZ - hitOrigin.z) * 1.4;
+        crashedSanta.vy = 1.8;
+        crashedSanta.smokeTimer = 0.05;
+        crashedSanta.badgeText = 'tak sie konczy testowanie rakiet w swieta';
+        crashedSanta.badgeTimer = 3.2;
+    }
+
+    function handleCrashedSantaClick() {
+        if (crashedSanta.state === 'standing') {
+            crashedSanta.state = 'offering_gift';
+            crashedSanta.badgeText = 'to jedyny jaki przetrwal';
+            crashedSanta.badgeTimer = 5.0;
+            spawnBurstParticles(crashedSanta.x + 0.8, 1.0, crashedSanta.z + 0.5, '#ffd166', 32);
+        } else if (crashedSanta.state === 'offering_gift') {
+            crashedSanta.badgeText = 'to jedyny jaki przetrwal';
+            crashedSanta.badgeTimer = 3.2;
+        } else if (crashedSanta.state === 'done') {
+            crashedSanta.badgeText = 'Zdrowych i wesołych świąt i szczęśliwego nowego roku!!!';
+            crashedSanta.badgeTimer = 6.0;
+        }
+    }
+
+    function handleSurvivorGiftClick() {
+        crashedSanta.state = 'done';
+        crashedSanta.giftHitCircle = null;
+        crashedSanta.badgeText = 'Zdrowych i wesołych świąt i szczęśliwego nowego roku!!!';
+        crashedSanta.badgeTimer = 8.0;
+        spawnBurstParticles(crashedSanta.x + 0.8, 1.1, crashedSanta.z + 0.5, '#ffd166', 65);
+        spawnBurstParticles(crashedSanta.x + 0.8, 1.4, crashedSanta.z + 0.5, '#47e8be', 45);
+    }
+
+    function handleSleighGiftClick(gift) {
+        gift.taps++;
+        if (gift.taps < 2) {
+            spawnBurstParticles(safeCamp.x + gift.lx, gift.ly + 0.2, safeCamp.z + gift.lz, gift.ribbon, 14);
+            return;
+        }
+        gift.opened = true;
+        const elf = safeCamp.elves[gift.elfIdx];
+        if (elf) {
+            elf.visible = true;
+            spawnBurstParticles(safeCamp.x + elf.ox, 1.1, safeCamp.z + elf.oz, elf.hat, 38);
+        }
+    }
+
+    function handleElfGiftClick(elf) {
+        elf.giftTaps++;
+        if (elf.giftTaps < 2) {
+            spawnBurstParticles(safeCamp.x + elf.ox + 0.45, 0.7, safeCamp.z + elf.oz + 0.25, elf.ribbon, 14);
+            return;
+        }
+        elf.giftOpened = true;
+        safeCamp.wishText = `${elf.snark} — ${elf.wish}`;
+        safeCamp.wishTimer = 6.2;
+        spawnBurstParticles(safeCamp.x + elf.ox + 0.45, 0.9, safeCamp.z + elf.oz + 0.25, '#ffd166', 35);
+    }
+
+    function handleHeroDeerHit() {
+        if (!heroDeer.active || heroDeer.departed) return;
+        heroDeer.hits++;
+        heroDeer.vy = 2.6;
+        heroDeer.wobble = 0.22;
+        spawnBurstParticles(heroDeer.x, heroDeer.y + 1.4, heroDeer.z, '#ffd166', 34);
+
+        if (heroDeer.hits >= 5) {
+            heroDeer.departed = true;
+            heroDeer.active = false;
+            convoy.active = true;
+            convoy.progress = 0;
+            safeCamp.active = false;
+            heroDeer.badgeText = 'Dość tego, lecą w siną dal 🎅';
+            heroDeer.badgeTimer = 2.4;
+            spawnBurstParticles(heroDeer.x, heroDeer.y + 1.8, heroDeer.z, '#ff3b30', 80);
+            spawnBurstParticles(heroDeer.x, heroDeer.y + 2.2, heroDeer.z, '#ffd166', 60);
+        } else {
+            heroDeer.badgeText = `Kuksańce ${heroDeer.hits}/5`;
+            heroDeer.badgeTimer = 1.25;
+        }
+    }
+
+    let isNewYear = false;
+
     function createAutoFirework() {
         if (!isNewYear) return;
         createExplosionAt({
@@ -503,7 +898,7 @@ h1 {
     const fireworkTimer = setInterval(createAutoFirework, 1100);
 
     // ==================================
-    // 6. STEROWANIE (OBRÓT, ZOOM, PINCH, KLIK — iOS SAFE)
+    // 8. STEROWANIE
     // ==================================
     const activePointers = new Map();
     let isDragging = false;
@@ -568,8 +963,26 @@ h1 {
             isDragging = false;
             const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
             if (moved < 10) {
-                if (isHitSnowman(e.clientX, e.clientY)) {
+                const elfGift = findHitElfGift(e.clientX, e.clientY);
+                const sleighGift = findHitSleighGift(e.clientX, e.clientY);
+                if (elfGift) {
+                    handleElfGiftClick(elfGift);
+                } else if (sleighGift) {
+                    handleSleighGiftClick(sleighGift);
+                } else if (isHitSurvivorGift(e.clientX, e.clientY)) {
+                    handleSurvivorGiftClick();
+                } else if (isHitCrashedSanta(e.clientX, e.clientY)) {
+                    handleCrashedSantaClick();
+                } else if (isHitSanta(e.clientX, e.clientY)) {
+                    handleSantaClick();
+                } else if (isHitHeroDeer(e.clientX, e.clientY)) {
+                    handleHeroDeerHit();
+                } else if (isHitSnowman(e.clientX, e.clientY)) {
                     handleSnowmanClick();
+                } else if (isHitTreeStar(e.clientX, e.clientY)) {
+                    handleTreeStarClick();
+                } else if (isHitGreenGift(e.clientX, e.clientY)) {
+                    summonHeroDeerFromGift();
                 } else {
                     launchRocketTo(screenToWorldBurst(e.clientX, e.clientY));
                 }
@@ -591,7 +1004,7 @@ h1 {
     document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 
     // ==================================
-    // 7. ODLICZANIE 2027
+    // 9. ZEGAR
     // ==================================
     const els = {
         days: document.getElementById('days'),
@@ -602,7 +1015,6 @@ h1 {
     };
 
     const targetTime = new Date('2027-01-01T00:00:00+01:00').getTime();
-    let isNewYear = false;
 
     function updateClock() {
         const diff = targetTime - Date.now();
@@ -627,7 +1039,7 @@ h1 {
     const clockTimer = setInterval(updateClock, 250);
 
     // ==================================
-    // 8. POMOCNICZE RYSOWANIE
+    // 10. RYSOWANIE
     // ==================================
     function drawStar(cx, cy, outerR, innerR, rot) {
         ctx.save();
@@ -749,8 +1161,54 @@ h1 {
         ctx.stroke();
     }
 
+    function drawBadge(x, y, text, alpha, color = '#ffe89e') {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(5, 13, 30, 0.88)';
+        ctx.fillRect(x - tw * 0.5 - 10, y - 16, tw + 20, 22);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.restore();
+    }
+
+    function drawStarToast(lines, alpha) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = '900 clamp(13px, 2vw, 16px) system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const padX = 20;
+        const padY = 14;
+        const lineH = 24;
+        const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+        const boxW = Math.min(width - 28, maxW + padX * 2);
+        const boxH = lines.length * lineH + padY * 2 - 4;
+        const boxX = (width - boxW) * 0.5;
+        const boxY = Math.max(115, height * 0.22);
+
+        ctx.fillStyle = 'rgba(7, 16, 36, 0.92)';
+        ctx.strokeStyle = 'rgba(255, 218, 117, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffe89e';
+        ctx.shadowColor = 'rgba(255, 180, 40, 0.45)';
+        ctx.shadowBlur = 10;
+        lines.forEach((line, idx) => {
+            ctx.fillText(line, width * 0.5, boxY + padY + idx * lineH + 6);
+        });
+        ctx.restore();
+    }
+
     // ==================================
-    // 9. PĘTLA ANIMACJI
+    // 11. PĘTLA
     // ==================================
     let prevTime = performance.now();
     let treeAngle = 0;
@@ -766,6 +1224,86 @@ h1 {
         snowman.fallAngle += (snowman.targetFall - snowman.fallAngle) * Math.min(1, delta * 6.5);
         snowman.wobble *= Math.exp(-9 * delta);
         if (snowman.badgeTimer > 0) snowman.badgeTimer = Math.max(0, snowman.badgeTimer - delta);
+        if (treeStar.timer > 0) treeStar.timer = Math.max(0, treeStar.timer - delta);
+
+        if (heroDeer.active) {
+            heroDeer.vy -= 18 * delta;
+            heroDeer.x += heroDeer.vx * delta;
+            heroDeer.z += heroDeer.vz * delta;
+            heroDeer.y += heroDeer.vy * delta;
+
+            const damp = Math.exp(-2.8 * delta);
+            heroDeer.vx *= damp;
+            heroDeer.vz *= damp;
+
+            const distFromTree = Math.hypot(heroDeer.x, heroDeer.z);
+            if (distFromTree < 3.55 && heroDeer.y < 3.4) {
+                const ang = Math.atan2(heroDeer.z, heroDeer.x) || 2.6;
+                heroDeer.x = Math.cos(ang) * 3.55;
+                heroDeer.z = Math.sin(ang) * 3.55;
+            }
+
+            if (heroDeer.y <= 0) {
+                heroDeer.y = 0;
+                heroDeer.vy = 0;
+                heroDeer.vx = 0;
+                heroDeer.vz = 0;
+            }
+            heroDeer.wobble *= Math.exp(-9 * delta);
+        }
+        if (heroDeer.badgeTimer > 0) heroDeer.badgeTimer = Math.max(0, heroDeer.badgeTimer - delta);
+        if (crashedSanta.badgeTimer > 0) crashedSanta.badgeTimer = Math.max(0, crashedSanta.badgeTimer - delta);
+        if (safeCamp.wishTimer > 0) safeCamp.wishTimer = Math.max(0, safeCamp.wishTimer - delta);
+
+        if (convoy.active) {
+            convoy.progress += delta / convoy.duration;
+            if (convoy.progress >= 1) {
+                convoy.active = false;
+                convoy.progress = 0;
+                safeCamp.active = true;
+                safeCamp.wishText = '';
+                safeCamp.wishTimer = 0;
+                for (const g of safeCamp.sleighGifts) {
+                    g.opened = false;
+                    g.taps = 0;
+                }
+                for (const elf of safeCamp.elves) {
+                    elf.visible = false;
+                    elf.giftOpened = false;
+                    elf.giftTaps = 0;
+                }
+                spawnBurstParticles(safeCamp.x, 0.8, safeCamp.z, '#72efdd', 55);
+            }
+        }
+
+        if (crashedSanta.state === 'falling') {
+            crashedSanta.vy -= 14 * delta;
+            crashedSanta.x += (crashedSanta.targetX - crashedSanta.x) * Math.min(1, delta * 2.2);
+            crashedSanta.z += (crashedSanta.targetZ - crashedSanta.z) * Math.min(1, delta * 2.2);
+            crashedSanta.y += crashedSanta.vy * delta;
+
+            crashedSanta.smokeTimer -= delta;
+            if (crashedSanta.smokeTimer <= 0) {
+                spawnSmokePuff(crashedSanta.x, crashedSanta.y, crashedSanta.z, 3);
+                crashedSanta.smokeTimer = 0.08;
+            }
+
+            if (crashedSanta.y <= 0) {
+                crashedSanta.y = 0;
+                crashedSanta.vy = 0;
+                crashedSanta.state = 'standing';
+                spawnBurstParticles(crashedSanta.x, 0.5, crashedSanta.z, '#9fb3c8', 45);
+                spawnSmokePuff(crashedSanta.x, 0.4, crashedSanta.z, 14);
+                crashedSanta.badgeText = 'tak sie konczy testowanie rakiet w swieta';
+                crashedSanta.badgeTimer = 4.0;
+            }
+        } else if (crashedSanta.state === 'standing' || crashedSanta.state === 'offering_gift') {
+            crashedSanta.smokeTimer -= delta;
+            if (crashedSanta.smokeTimer <= 0) {
+                spawnSmokePuff(crashedSanta.x, 1.4, crashedSanta.z, 1);
+                crashedSanta.smokeTimer = 0.35;
+            }
+        }
 
         ctx.clearRect(0, 0, width, height);
 
@@ -783,6 +1321,14 @@ h1 {
         const st = Math.sin(treeAngle);
         const renderQueue = [];
         snowman.hitCircles = [];
+        greenGiftHitCircles.length = 0;
+        treeStar.hit = null;
+        heroDeer.hitCircles = [];
+        convoy.hitCircles = [];
+        crashedSanta.santaHitCircles = [];
+        crashedSanta.giftHitCircle = null;
+        for (const g of safeCamp.sleighGifts) g.hit = null;
+        for (const elf of safeCamp.elves) elf.giftHit = null;
 
         for (const item of treeItems) {
             const wx = item.x * ct - item.z * st;
@@ -813,6 +1359,158 @@ h1 {
             }
         }
 
+        if (heroDeer.active) {
+            const bob = Math.sin(elapsed * 7) * 0.05;
+            for (const part of deerBodyParts) {
+                const wp = getDeerPartWorldPos(part, heroDeer.x, heroDeer.y + bob, heroDeer.z, heroDeer.yaw, heroDeer.wobble, 1);
+                const p = project(wp.x, wp.y, wp.z);
+                if (p) {
+                    renderQueue.push({ kind: 'deer', part, p, depth: p.depth });
+                    if (part.kind === 'body' || part.kind === 'head' || part.kind === 'neck') {
+                        heroDeer.hitCircles.push({ x: p.x, y: p.y, r: Math.max(7, part.r * p.scale) });
+                    }
+                }
+            }
+        }
+
+        if (convoy.active) {
+            const t = convoy.progress;
+            const leadX = -15 + t * 30;
+            const leadY = 6.2 + Math.sin(t * Math.PI) * 3.1;
+            const leadZ = -3.2 + Math.cos(t * Math.PI * 2) * 1.4;
+
+            for (const d of convoy.deers) {
+                const dx = leadX + d.ox;
+                const dy = leadY + d.oy + Math.sin(elapsed * 8 + d.ox) * 0.22;
+                const dz = leadZ + d.oz;
+                for (const part of deerBodyParts) {
+                    const wp = getDeerPartWorldPos(part, dx, dy, dz, 0, -0.14, 0.85);
+                    const p = project(wp.x, wp.y, wp.z);
+                    if (p) renderQueue.push({ kind: 'deer', part, p, depth: p.depth });
+                }
+            }
+
+            const sleighX = leadX - 3.3;
+            const sleighY = leadY - 0.25 + Math.sin(elapsed * 7) * 0.18;
+            const sleighZ = leadZ;
+            convoy.sleighPos = { x: sleighX, y: sleighY, z: sleighZ };
+
+            const sleighParts = [
+                { lx: 0, ly: 0.45, lz: 0, r: 0.72, color: '#d90429' },
+                { lx: -0.55, ly: 0.55, lz: 0, r: 0.62, color: '#b50322' },
+                { lx: 0.55, ly: 0.55, lz: 0, r: 0.58, color: '#ef233c' },
+                { lx: 0, ly: 1.05, lz: 0, r: 0.42, color: '#e63946' },
+                { lx: 0.08, ly: 1.55, lz: 0, r: 0.26, color: '#ffd6ba' },
+                { lx: 0.18, ly: 1.46, lz: 0, r: 0.2, color: '#ffffff' },
+                { lx: 0.02, ly: 1.82, lz: 0, r: 0.23, color: '#d90429' }
+            ];
+            for (const sp of sleighParts) {
+                const p = project(sleighX + sp.lx, sleighY + sp.ly, sleighZ + sp.lz);
+                if (p) {
+                    renderQueue.push({ kind: 'santa', part: sp, p, depth: p.depth });
+                    convoy.hitCircles.push({ x: p.x, y: p.y, r: Math.max(10, sp.r * p.scale) });
+                }
+            }
+        }
+
+        if (crashedSanta.state !== 'none') {
+            const bx = crashedSanta.x;
+            const by = crashedSanta.y;
+            const bz = crashedSanta.z;
+            const sootParts = [
+                { lx: 0, ly: 0.55, lz: 0, r: 0.54, color: '#4a252a' },
+                { lx: 0, ly: 1.25, lz: 0, r: 0.44, color: '#5c2c32' },
+                { lx: 0.06, ly: 1.82, lz: 0.04, r: 0.26, color: '#8f7a74' },
+                { lx: 0.18, ly: 1.72, lz: 0.08, r: 0.22, color: '#5a5a60' },
+                { lx: 0.02, ly: 2.1, lz: 0, r: 0.24, color: '#3b2429' }
+            ];
+            for (const sp of sootParts) {
+                const p = project(bx + sp.lx, by + sp.ly, bz + sp.lz);
+                if (p) {
+                    renderQueue.push({ kind: 'santa', part: sp, p, depth: p.depth });
+                    crashedSanta.santaHitCircles.push({ x: p.x, y: p.y, r: Math.max(12, sp.r * p.scale) });
+                }
+            }
+
+            if (crashedSanta.state === 'offering_gift') {
+                const gx = bx + 0.95;
+                const gy = by + 0.95 + Math.sin(elapsed * 4) * 0.06;
+                const gz = bz + 0.55;
+                const gp = project(gx, gy, gz);
+                if (gp) {
+                    renderQueue.push({ kind: 'survivorGift', p: gp, depth: gp.depth });
+                    crashedSanta.giftHitCircle = { x: gp.x, y: gp.y, r: Math.max(22, 0.55 * gp.scale) };
+                }
+            }
+        }
+
+        if (safeCamp.active) {
+            const sx = safeCamp.x;
+            const sz = safeCamp.z;
+
+            for (const d of convoy.deers) {
+                const dx = sx + d.ox + 3.2;
+                const dy = 0;
+                const dz = sz + d.oz;
+                for (const part of deerBodyParts) {
+                    const wp = getDeerPartWorldPos(part, dx, dy, dz, 0, 0, 0.85);
+                    const p = project(wp.x, wp.y, wp.z);
+                    if (p) renderQueue.push({ kind: 'deer', part, p, depth: p.depth });
+                }
+            }
+
+            const sleighParts = [
+                { lx: 0, ly: 0.45, lz: 0, r: 0.72, color: '#d90429' },
+                { lx: -0.55, ly: 0.55, lz: 0, r: 0.62, color: '#b50322' },
+                { lx: 0.55, ly: 0.55, lz: 0, r: 0.58, color: '#ef233c' },
+                { lx: 0.08, ly: 1.55, lz: 0, r: 0.26, color: '#ffd6ba' },
+                { lx: 0.18, ly: 1.46, lz: 0, r: 0.2, color: '#ffffff' },
+                { lx: 0.02, ly: 1.82, lz: 0, r: 0.23, color: '#d90429' }
+            ];
+            for (const sp of sleighParts) {
+                const p = project(sx + sp.lx, sp.ly, sz + sp.lz);
+                if (p) renderQueue.push({ kind: 'santa', part: sp, p, depth: p.depth });
+            }
+
+            for (const g of safeCamp.sleighGifts) {
+                if (g.opened) continue;
+                const gp = project(sx + g.lx, g.ly, sz + g.lz);
+                if (gp) {
+                    renderQueue.push({ kind: 'campGift', gift: g, p: gp, depth: gp.depth });
+                    g.hit = { x: gp.x, y: gp.y, r: Math.max(16, 0.34 * gp.scale) };
+                }
+            }
+
+            for (const elf of safeCamp.elves) {
+                if (!elf.visible) continue;
+                const ex = sx + elf.ox;
+                const ez = sz + elf.oz;
+                const bob = Math.abs(Math.sin(elapsed * 3.5 + elf.ox)) * 0.05;
+                const parts = [
+                    { ly: 0.48 + bob, r: 0.32, color: elf.tunic },
+                    { ly: 1.02 + bob, r: 0.22, color: '#ffd6ba' },
+                    { ly: 1.32 + bob, r: 0.21, color: elf.hat }
+                ];
+                for (const ep of parts) {
+                    const p = project(ex, ep.ly, ez);
+                    if (p) renderQueue.push({ kind: 'santa', part: ep, p, depth: p.depth });
+                }
+
+                if (!elf.giftOpened) {
+                    const egp = project(ex + 0.46, 0.34, ez + 0.22);
+                    if (egp) {
+                        renderQueue.push({
+                            kind: 'campGift',
+                            gift: { color: elf.giftColor, ribbon: elf.ribbon },
+                            p: egp,
+                            depth: egp.depth
+                        });
+                        elf.giftHit = { x: egp.x, y: egp.y, r: Math.max(15, 0.28 * egp.scale) };
+                    }
+                }
+            }
+        }
+
         for (const f of snowflakes) {
             f.y -= f.speed * delta;
             if (f.y < 0.05) {
@@ -832,6 +1530,36 @@ h1 {
         for (const obj of renderQueue) {
             if (obj.kind === 'gift') {
                 drawGiftFace(obj.face);
+            } else if (obj.kind === 'survivorGift') {
+                const { p } = obj;
+                const rad = Math.max(14, 0.42 * p.scale);
+                ctx.save();
+                ctx.fillStyle = '#06d6a0';
+                ctx.fillRect(p.x - rad, p.y - rad, rad * 2, rad * 2);
+                ctx.strokeStyle = '#ffd166';
+                ctx.lineWidth = Math.max(2, rad * 0.24);
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y - rad);
+                ctx.lineTo(p.x, p.y + rad);
+                ctx.moveTo(p.x - rad, p.y);
+                ctx.lineTo(p.x + rad, p.y);
+                ctx.stroke();
+                ctx.restore();
+            } else if (obj.kind === 'campGift') {
+                const { gift, p } = obj;
+                const rad = Math.max(10, 0.26 * p.scale);
+                ctx.save();
+                ctx.fillStyle = gift.color;
+                ctx.fillRect(p.x - rad, p.y - rad, rad * 2, rad * 2);
+                ctx.strokeStyle = gift.ribbon;
+                ctx.lineWidth = Math.max(2, rad * 0.24);
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y - rad);
+                ctx.lineTo(p.x, p.y + rad);
+                ctx.moveTo(p.x - rad, p.y);
+                ctx.lineTo(p.x + rad, p.y);
+                ctx.stroke();
+                ctx.restore();
             } else if (obj.kind === 'snow') {
                 const rad = Math.max(0.8, obj.r * obj.p.scale);
                 ctx.fillStyle = 'rgba(235, 246, 255, 0.82)';
@@ -859,6 +1587,24 @@ h1 {
                         ctx.fill();
                     }
                 }
+            } else if (obj.kind === 'deer') {
+                const { part, p } = obj;
+                const rad = Math.max(1.2, part.r * p.scale);
+                ctx.fillStyle = part.color;
+                ctx.beginPath();
+                if (part.kind === 'antler') {
+                    ctx.ellipse(p.x, p.y, rad * 0.55, rad * 1.35, 0.2, 0, Math.PI * 2);
+                } else {
+                    ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+                }
+                ctx.fill();
+            } else if (obj.kind === 'santa') {
+                const { part, p } = obj;
+                const rad = Math.max(1.5, part.r * p.scale);
+                ctx.fillStyle = part.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+                ctx.fill();
             } else {
                 const { item, p } = obj;
                 const radius = Math.max(1.2, item.r * p.scale);
@@ -892,29 +1638,87 @@ h1 {
             }
         }
 
-        if (snowman.badgeTimer > 0 && snowman.badgeText) {
-            const labelPos = project(
-                snowman.x + (snowman.fallen ? 1.2 : 0),
-                snowman.fallen ? 1.65 : 3.45,
-                snowman.z
-            );
-            if (labelPos) {
+        // Dym po zestrzeleniu Mikołaja
+        for (let i = smokePuffs.length - 1; i >= 0; i--) {
+            const sp = smokePuffs[i];
+            sp.life -= delta;
+            sp.x += sp.vx * delta;
+            sp.y += sp.vy * delta;
+            sp.z += sp.vz * delta;
+            sp.r += 0.35 * delta;
+
+            const ratio = Math.max(0, sp.life / sp.maxLife);
+            const p = project(sp.x, sp.y, sp.z);
+            if (p) {
                 ctx.save();
-                ctx.globalAlpha = Math.min(1, snowman.badgeTimer);
-                ctx.font = 'bold 13px system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillStyle = 'rgba(5, 13, 30, 0.72)';
-                const tw = ctx.measureText(snowman.badgeText).width;
-                ctx.fillRect(labelPos.x - tw * 0.5 - 8, labelPos.y - 16, tw + 16, 22);
-                ctx.fillStyle = '#ffe89e';
-                ctx.fillText(snowman.badgeText, labelPos.x, labelPos.y);
+                ctx.globalAlpha = ratio * 0.52;
+                ctx.fillStyle = '#5c6675';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.max(3, sp.r * p.scale), 0, Math.PI * 2);
+                ctx.fill();
                 ctx.restore();
+            }
+            if (sp.life <= 0) smokePuffs.splice(i, 1);
+        }
+
+        // Fale uderzeniowe
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+            const sw = shockwaves[i];
+            sw.life -= delta;
+            const ratio = Math.max(0, sw.life / sw.maxLife);
+            const p = project(sw.x, sw.y, sw.z);
+            if (p) {
+                const ringR = (1 - ratio) * 2.2 * p.scale + 8;
+                ctx.save();
+                ctx.globalAlpha = ratio * 0.85;
+                ctx.strokeStyle = ratio > 0.5 ? '#ffbe0b' : '#ff3b30';
+                ctx.lineWidth = 4 * ratio + 1;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            if (sw.life <= 0) shockwaves.splice(i, 1);
+        }
+
+        if (snowman.badgeTimer > 0 && snowman.badgeText) {
+            const labelPos = project(snowman.x, (snowman.y || 0) + 3.2, snowman.z);
+            if (labelPos) drawBadge(labelPos.x, labelPos.y, snowman.badgeText, snowman.badgeTimer);
+        }
+
+        if (heroDeer.badgeTimer > 0 && heroDeer.badgeText) {
+            const labelPos = project(heroDeer.x, heroDeer.y + 3.2, heroDeer.z);
+            if (labelPos) drawBadge(labelPos.x, labelPos.y, heroDeer.badgeText, heroDeer.badgeTimer);
+        }
+
+        if (crashedSanta.state !== 'none' && crashedSanta.badgeTimer > 0 && crashedSanta.badgeText) {
+            const labelPos = project(crashedSanta.x + 0.4, crashedSanta.y + 3.1, crashedSanta.z);
+            if (labelPos) {
+                drawBadge(
+                    labelPos.x,
+                    labelPos.y,
+                    crashedSanta.badgeText,
+                    crashedSanta.badgeTimer,
+                    crashedSanta.state === 'done' ? '#ffe89e' : '#ffccd5'
+                );
             }
         }
 
-        const starPos = project(0, 6.45, 0);
+        if (safeCamp.active && safeCamp.wishTimer > 0 && safeCamp.wishText) {
+            const labelPos = project(safeCamp.x + 0.8, 3.1, safeCamp.z + 0.8);
+            if (labelPos) drawBadge(labelPos.x, labelPos.y, safeCamp.wishText, safeCamp.wishTimer);
+        }
+
+        const starPos = project(treeStar.x, treeStar.y, treeStar.z);
         if (starPos) {
-            drawStar(starPos.x, starPos.y, 0.52 * starPos.scale, 0.23 * starPos.scale, Math.sin(elapsed * 1.4) * 0.2);
+            const outerR = 0.52 * starPos.scale;
+            treeStar.hit = { x: starPos.x, y: starPos.y, r: Math.max(22, outerR * 1.15) };
+            drawStar(starPos.x, starPos.y, outerR, 0.23 * starPos.scale, Math.sin(elapsed * 1.4) * 0.2);
+        }
+
+        if (treeStar.timer > 0) {
+            const fade = Math.min(1, treeStar.timer / 1.2);
+            drawStarToast(treeStar.lines, fade);
         }
 
         for (let i = rockets.length - 1; i >= 0; i--) {
